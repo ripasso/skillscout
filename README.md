@@ -28,7 +28,7 @@ Every installed skill adds its description to every agent session, and overlappi
 | `inspect owner/repo@skill ...` | Description and safety flags, without installing |
 | `install owner/repo@skill=reason[,reason] ...` | Budget and safety checks, then `npx skills add`, then lockfile |
 | `prune` | Remove skills whose dependency is gone |
-| `check [--quiet]` | Offline check for CI and hooks. Exits 1 if anything is stale or new |
+| `check [--quiet] [--json]` | Offline check for CI and hooks. Exits 1 if anything is stale or new |
 | `hook` | Adds a git `post-merge` hook that prints a hint when a pull changes dependencies |
 
 Installing is delegated to [`skills`](https://github.com/vercel-labs/skills), so teammates restore the same set with `npx skills install`.

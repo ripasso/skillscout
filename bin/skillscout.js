@@ -86,10 +86,14 @@ const commands = {
       ...(Object.keys(errors).length && { searchErrors: errors }),
     };
     if (flag('--json')) return console.log(JSON.stringify(out, null, 2));
-    console.log(`Stack: ${Object.keys(s.terms).join(', ') || '(nothing recognized)'}`);
-    console.log(`Project skills: ${s.project.length}/${MAX} budget`);
+    console.log(`Found: ${[...new Set(Object.values(s.terms).flat())].join(', ') || '(nothing recognized)'}`);
+    console.log(`Budget: ${s.project.length}/${MAX} project skills used\n`);
     for (const x of s.stale) console.log(`- stale: ${x.name} (${x.because.join(', ')} no longer in the repo)`);
-    for (const [t, cs] of Object.entries(candidates)) console.log(`${t}: ${cs.map(c => c.pkg).join(', ') || 'no new skills'}`);
+    // keep scan order stable (searches finish in any order), one line per term
+    for (const t of want.filter(t => candidates[t])) {
+      const cs = candidates[t], names = cs.slice(0, 2).map(c => c.pkg.split('@')[1]);
+      console.log(`  ${t.padEnd(22)} ${names.join(', ') || 'no new skills'}${cs.length > 2 ? `  +${cs.length - 2}` : ''}`);
+    }
     for (const [t, e] of Object.entries(errors)) console.log(`${t}: search failed (${e})`);
     if (!want.length) console.log('Nothing new since the last pick.');
     console.log('\nType /skillscout in your coding agent to pick and install.');
@@ -105,7 +109,8 @@ const commands = {
     const s = state();
     const picks = args.map(a => { const [pkg, why = ''] = a.split('='); return { pkg, because: why.split(',').filter(Boolean) }; });
     for (const p of picks) {
-      if (!/^[\w.-]+\/[\w.-]+@[\w.:-]+$/.test(p.pkg)) fail(`bad package "${p.pkg}", expected owner/repo@skill=dep`);
+      if (!/@/.test(p.pkg)) fail(`bad package "${p.pkg}", expected owner/repo@skill=reason`);
+      if (!/^[\w.-]+\/[\w.-]+@[\w.:-]+$/.test(p.pkg)) fail(`${p.pkg}: refused. Not a GitHub skill, so it can't be safety-checked before install.`);
       const real = p.because.filter(d => s.why.includes(d) || /^want:[\w -]+$/.test(d));
       if (!real.length) fail(`${p.pkg}: needs a reason: a dependency, a repo:* signal, or want:<topic> the user asked for (got "${p.because.join(',')}")`);
       p.because = real;
@@ -120,7 +125,7 @@ const commands = {
     }
     for (const p of fresh) {
       const [source, skill] = p.pkg.split('@');
-      sh('add', source, '--skill', skill, '-y');
+      sh('add', source, '--skill', skill, '-y', '-q'); // -q still shows skills.sh security assessments
     }
     for (const p of picks) s.lock.skills[p.pkg.split('@')[1]] = { source: p.pkg, because: p.because };
     s.lock.scanned = Object.keys(s.terms).filter(t => !s.terms[t].every(r => r.startsWith('want:')));
@@ -130,7 +135,7 @@ const commands = {
 
   async prune() {
     const s = state();
-    for (const x of s.stale) { sh('remove', x.name, '-y'); delete s.lock.skills[x.name]; }
+    for (const x of s.stale) { sh('remove', x.name, '-y', '-q'); delete s.lock.skills[x.name]; }
     writeLock(s.lock);
     console.log(s.stale.length ? `Removed ${s.stale.map(x => x.name).join(', ')}` : 'Nothing to prune.');
   },
@@ -139,8 +144,13 @@ const commands = {
   async check() {
     const s = state();
     if (!s.stale.length && !s.fresh.length) return flag('--quiet') || console.log('skillscout: up to date');
-    if (flag('--quiet')) console.log(`skillscout: ${s.stale.length} stale, ${s.fresh.length} new (${s.fresh.join(', ')}). Run /skillscout in your agent.`);
-    else console.log(JSON.stringify({ stale: s.stale, fresh: s.fresh }, null, 2));
+    if (flag('--json')) console.log(JSON.stringify({ stale: s.stale, fresh: s.fresh }, null, 2));
+    else if (flag('--quiet')) console.log(`skillscout: ${s.stale.length} stale, ${s.fresh.length} new (${s.fresh.join(', ')}). Run /skillscout in your agent.`);
+    else {
+      for (const x of s.stale) console.log(`stale  ${x.name}  (${x.because.join(', ')} no longer in the repo)`);
+      for (const t of s.fresh) console.log(`new    ${t}  (not reviewed yet)`);
+      console.log(s.stale.length ? 'Run skill-scout prune to remove stale skills.' : 'Run /skillscout in your agent to review new ones.');
+    }
     process.exit(1);
   },
 
