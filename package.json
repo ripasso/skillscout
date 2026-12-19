@@ -1,0 +1,12 @@
+{
+  "name": "skillscout",
+  "version": "0.1.0",
+  "description": "Pick the few agent skills your repo actually needs, from its dependencies. No API key.",
+  "type": "module",
+  "bin": { "skillscout": "bin/skillscout.js" },
+  "files": ["bin", "lib.js", "skills"],
+  "scripts": { "test": "node --test" },
+  "engines": { "node": ">=20" },
+  "repository": "github:ripasso/skillscout",
+  "keywords": ["skills", "agent", "cli"]
+}
