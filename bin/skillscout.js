@@ -152,7 +152,7 @@ const commands = {
     if (existsSync(f) && !flag('--force')) fail(`${f} exists; pass --force to overwrite`);
     writeFileSync(f, `#!/bin/sh
 git diff --name-only ORIG_HEAD HEAD | grep -qE '(^|/)(package\\.json|requirements\\.txt|pyproject\\.toml)$' || exit 0
-npx -y skillscout check --quiet || true
+npx -y github:ripasso/skillscout check --quiet || true
 `);
     chmodSync(f, 0o755);
     console.log('Added post-merge hook: hints after a pull that changes dependencies. Never installs anything.');

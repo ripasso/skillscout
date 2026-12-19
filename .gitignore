@@ -1,2 +1,8 @@
 node_modules/
 .DS_Store
+# Local secrets
+/.env
+# Local install of our own skill (npx skills add), not source
+/.agents/
+/.claude/
+/skills-lock.json
