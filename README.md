@@ -3,7 +3,7 @@
 Installs the few agent skills your repo actually needs and removes them when they stop fitting. That covers stack skills (Next.js, Supabase, pytest, …) and workflow skills (code quality, design, video). No API key: the coding agent you already use does the choosing.
 
 ```
-npx -y github:ripasso/skillscout init     # once: installs the /skillscout skill into your agent
+npx -y skill-scout init     # once: installs the /skillscout skill into your agent
 /skillscout             # in your agent: scan, pick, show a checklist, install
 ```
 
@@ -36,7 +36,7 @@ Installing is delegated to [`skills`](https://github.com/vercel-labs/skills), so
 ## CI
 
 ```yaml
-- run: npx -y github:ripasso/skillscout check
+- run: npx -y skill-scout check
 ```
 
 ## Development

@@ -9,11 +9,11 @@ You choose; the `skillscout` CLI does the mechanical work (search, safety scan, 
 
 ## Steps
 
-1. Run `npx -y github:ripasso/skillscout scan --json`. It gives the stack (search term → the reasons behind it), installed skills, the budget, stale skills, and up to 5 candidates per term.
+1. Run `npx -y skill-scout scan --json`. It gives the stack (search term → the reasons behind it), installed skills, the budget, stale skills, and up to 5 candidates per term.
    Reasons are dependency names (`next`, `pytest`) or repo signals: `repo:code` (code quality / review / simplify skills), `repo:frontend` (design skills), `repo:video` (video skills; from video files or tools like remotion and ffmpeg).
    If the user has said what else they do here that the repo doesn't show ("I also make videos", "I care about design"), add `--want video,design`. Those picks get the reason `want:<topic>`.
-2. If `stale` is non-empty, tell the user which skills no longer match a dependency and, if they agree, run `npx -y github:ripasso/skillscout prune`.
-3. If there are candidates, shortlist the plausible ones (judge by name, source and install count; skip ones for a different stack, like `nextjs-on-cloudflare` when there is no Cloudflare dependency) and run `npx -y github:ripasso/skillscout inspect <pkg> <pkg> ...` to read their descriptions and safety flags.
+2. If `stale` is non-empty, tell the user which skills no longer match a dependency and, if they agree, run `npx -y skill-scout prune`.
+3. If there are candidates, shortlist the plausible ones (judge by name, source and install count; skip ones for a different stack, like `nextjs-on-cloudflare` when there is no Cloudflare dependency) and run `npx -y skill-scout inspect <pkg> <pkg> ...` to read their descriptions and safety flags.
 4. Apply these rules:
    - **Budget**: never pick more than `budget.left`.
    - **One per job**: group by what a skill does (framework, database, auth, testing, deploy, code quality, design, video, …). Keep only the best fit in each group, including groups an installed skill already covers. All terms that share one `repo:*` reason are a single group: for example, pick one of the code-quality skills, not one for each of "code review", "simplify" and "ponytail". A skill pack's helper skills (like `ponytail-help` or `ponytail-gain`) are not worth a slot; take the main one.
@@ -33,8 +33,8 @@ You choose; the `skillscout` CLI does the mechanical work (search, safety scan, 
    ```
 
 6. Install exactly what the user accepted, giving each pick its reason dependencies:
-   `npx -y github:ripasso/skillscout install owner/repo@skill=dep1,dep2 owner/repo@other=repo:frontend someone/x@y=want:video`
-   If they accepted nothing, still run `npx -y github:ripasso/skillscout install` with no picks, so the CLI records that this stack was reviewed and stops suggesting the same things.
+   `npx -y skill-scout install owner/repo@skill=dep1,dep2 owner/repo@other=repo:frontend someone/x@y=want:video`
+   If they accepted nothing, still run `npx -y skill-scout install` with no picks, so the CLI records that this stack was reviewed and stops suggesting the same things.
    Add `--allow-risky` only for a flagged skill the user explicitly accepted after seeing its flags.
    If the CLI refuses (over budget, missing reason), tell the user why; do not work around it.
 
