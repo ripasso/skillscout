@@ -2,7 +2,7 @@
 import { writeFileSync, existsSync, mkdirSync, chmodSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { readDeps, stack, installedSkills, globalSkills, readLock, diff, safety, description, LOCK } from '../lib.js';
+import { reasons, stack, installedSkills, globalSkills, readLock, diff, safety, description, LOCK } from '../lib.js';
 
 const REPO = 'ripasso/skillscout';
 const SELF = 'skillscout';
@@ -10,22 +10,36 @@ const dir = process.cwd();
 const [cmd = 'scan', ...rest] = process.argv.slice(2);
 const flag = f => rest.includes(f);
 const opt = (f, d) => { const i = rest.indexOf(f); return i >= 0 ? rest[i + 1] : d; };
-const args = rest.filter((a, i) => !a.startsWith('--') && !(rest[i - 1] || '').match(/^--(max)$/));
+const args = rest.filter((a, i) => !a.startsWith('--') && !(rest[i - 1] || '').match(/^--(max|want)$/));
 const MAX = Number(opt('--max', process.env.SKILLSCOUT_MAX || 5));
 const PER_TERM = 5;
 
+// --want video,design : topics the user asked for that the repo itself doesn't show
+const WANTS = (opt('--want', '') || '').split(',').map(w => w.trim().toLowerCase()).filter(Boolean);
+
 function state() {
-  const deps = readDeps(dir);
-  const terms = stack(deps);
+  const why = reasons(dir);
+  const terms = stack(why, WANTS);
   const lock = readLock(dir);
   const project = installedSkills(dir).filter(s => s !== SELF);
-  return { deps, terms, lock, project, ...diff(lock, deps, terms) };
+  return { why, terms, lock, project, ...diff(lock, why, terms) };
 }
 
-async function search(term) {
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function search(term, tries = 4) {
   const r = await fetch(`https://skills.sh/api/search?${new URLSearchParams({ q: term })}`);
-  if (!r.ok) throw new Error(`skills.sh search failed for "${term}": HTTP ${r.status}`);
+  if (r.status === 429 && tries > 1) { await sleep((Number(r.headers.get('retry-after')) || 2) * 1000); return search(term, tries - 1); }
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
   return (await r.json()).skills.map(s => ({ pkg: `${s.source}@${s.skillId}`, installs: s.installs }));
+}
+// ponytail: 3 at a time to stay under skills.sh rate limits; no backoff tuning beyond Retry-After.
+async function searchAll(terms, keep) {
+  const out = {}, errors = {}, queue = [...terms];
+  await Promise.all(Array.from({ length: 3 }, async () => {
+    for (let t; (t = queue.shift()) !== undefined;)
+      try { out[t] = (await search(t)).filter(keep).slice(0, PER_TERM); } catch (e) { errors[t] = e.message; }
+  }));
+  return { out, errors };
 }
 
 const gh = url => fetch(url, { headers: process.env.GITHUB_TOKEN ? { authorization: `Bearer ${process.env.GITHUB_TOKEN}` } : {} });
@@ -58,10 +72,10 @@ const fail = msg => { console.error(msg); process.exit(1); };
 const commands = {
   async scan() {
     const s = state();
-    const want = flag('--all') ? Object.keys(s.terms) : s.fresh;
+    const asked = Object.keys(s.terms).filter(t => s.terms[t].some(r => r.startsWith('want:')));
+    const want = flag('--all') ? Object.keys(s.terms) : [...new Set([...s.fresh, ...asked])];
     const taken = new Set([...s.project, ...globalSkills()]);
-    const candidates = Object.fromEntries(await Promise.all(want.map(async t =>
-      [t, (await search(t)).filter(c => !taken.has(c.pkg.split('@')[1])).slice(0, PER_TERM)])));
+    const { out: candidates, errors } = await searchAll(want, c => !taken.has(c.pkg.split('@')[1]));
     const out = {
       stack: s.terms,
       contextFiles: ['CLAUDE.md', 'AGENTS.md', '.cursorrules', 'README.md'].filter(f => existsSync(join(dir, f))),
@@ -69,12 +83,14 @@ const commands = {
       budget: { max: MAX, used: s.project.length, left: Math.max(0, MAX - s.project.length) },
       stale: s.stale,
       candidates,
+      ...(Object.keys(errors).length && { searchErrors: errors }),
     };
     if (flag('--json')) return console.log(JSON.stringify(out, null, 2));
     console.log(`Stack: ${Object.keys(s.terms).join(', ') || '(nothing recognized)'}`);
     console.log(`Project skills: ${s.project.length}/${MAX} budget`);
-    for (const x of s.stale) console.log(`- stale: ${x.name} (${x.because.join(', ')} no longer a dependency)`);
+    for (const x of s.stale) console.log(`- stale: ${x.name} (${x.because.join(', ')} no longer in the repo)`);
     for (const [t, cs] of Object.entries(candidates)) console.log(`${t}: ${cs.map(c => c.pkg).join(', ') || 'no new skills'}`);
+    for (const [t, e] of Object.entries(errors)) console.log(`${t}: search failed (${e})`);
     if (!want.length) console.log('Nothing new since the last pick.');
     console.log('\nType /skillscout in your coding agent to pick and install.');
   },
@@ -90,8 +106,8 @@ const commands = {
     const picks = args.map(a => { const [pkg, why = ''] = a.split('='); return { pkg, because: why.split(',').filter(Boolean) }; });
     for (const p of picks) {
       if (!/^[\w.-]+\/[\w.-]+@[\w.:-]+$/.test(p.pkg)) fail(`bad package "${p.pkg}", expected owner/repo@skill=dep`);
-      const real = p.because.filter(d => s.deps.includes(d));
-      if (!real.length) fail(`${p.pkg}: needs a reason, a dependency from this repo (got "${p.because.join(',')}")`);
+      const real = p.because.filter(d => s.why.includes(d) || /^want:[\w -]+$/.test(d));
+      if (!real.length) fail(`${p.pkg}: needs a reason: a dependency, a repo:* signal, or want:<topic> the user asked for (got "${p.because.join(',')}")`);
       p.because = real;
     }
     const fresh = picks.filter(p => !s.project.includes(p.pkg.split('@')[1]));
@@ -107,7 +123,7 @@ const commands = {
       sh('add', source, '--skill', skill, '-y');
     }
     for (const p of picks) s.lock.skills[p.pkg.split('@')[1]] = { source: p.pkg, because: p.because };
-    s.lock.scanned = Object.keys(s.terms);
+    s.lock.scanned = Object.keys(s.terms).filter(t => !s.terms[t].every(r => r.startsWith('want:')));
     writeLock(s.lock);
     console.log(`Installed ${fresh.length}, recorded in ${LOCK}. Teammates: npx skills install`);
   },

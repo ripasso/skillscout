@@ -37,10 +37,57 @@ export function readDeps(dir) {
   return [...new Set([...js, ...py])];
 }
 
-// { term: [deps that produced it] }
-export function stack(deps) {
+// General workflow skills, triggered by what the repo contains rather than one dependency.
+// Several precise terms each, because free-text search on skills.sh is noisy.
+export const SIGNALS = {
+  'repo:code': ['code quality', 'code review', 'simplify', 'ponytail'],
+  'repo:frontend': ['frontend design', 'ui design', 'web design guidelines'],
+  'repo:video': ['video', 'video editing', 'remotion'],
+};
+const EXT = {
+  'repo:code': /\.(js|mjs|cjs|ts|tsx|jsx|py|go|rs|rb|java|kt|swift|c|cc|cpp|h|cs|php|vue|svelte)$/,
+  'repo:frontend': /\.(tsx|jsx|vue|svelte|astro|html|css|scss)$/,
+  'repo:video': /\.(mp4|mov|webm|mkv)$/,
+};
+const ALIAS = { design: 'frontend', ui: 'frontend', quality: 'code', review: 'code' };
+const VIDEO_DEPS = ['remotion', 'fluent-ffmpeg', 'ffmpeg-static', 'moviepy', 'ffmpeg-python', 'hyperframes'];
+const SKIP = new Set(['node_modules', '.git', 'dist', 'build', 'out', '.next', '.venv', 'venv', '__pycache__', 'vendor', 'target', 'coverage']);
+
+// ponytail: stops after 5000 files; a huge monorepo might miss a signal, raise the cap if it does.
+export function fileSignals(root) {
+  const found = new Set();
+  let seen = 0;
+  const walk = d => {
+    for (const e of safeDirents(d)) {
+      if (seen > 5000 || found.size === 3) return;
+      if (e.isDirectory()) { if (!SKIP.has(e.name) && !e.name.startsWith('.')) walk(join(d, e.name)); continue; }
+      seen++;
+      for (const [sig, re] of Object.entries(EXT)) if (re.test(e.name)) found.add(sig);
+    }
+  };
+  walk(root);
+  return [...found];
+}
+const safeDirents = d => { try { return readdirSync(d, { withFileTypes: true }); } catch { return []; } };
+
+// Everything that can justify a skill: dependency names plus repo:* signals.
+export function reasons(dir) {
+  const deps = readDeps(dir);
+  const sig = new Set(fileSignals(dir));
+  if (deps.some(d => VIDEO_DEPS.includes(d))) sig.add('repo:video');
+  return [...deps, ...sig];
+}
+
+// { search term: [reasons behind it] }. wants = topics the user asked for, e.g. "video".
+export function stack(reasons, wants = []) {
   const out = {};
-  for (const d of deps) if (TERMS[d]) (out[TERMS[d]] ||= []).push(d);
+  const add = (t, r) => (out[t] ||= []).includes(r) || out[t].push(r);
+  for (const r of reasons) {
+    if (TERMS[r]) add(TERMS[r], r);
+    for (const t of SIGNALS[r] || []) add(t, r);
+  }
+  // "video" / "design" / "code" reuse the signal's precise terms; anything else is searched as typed.
+  for (const w of wants) for (const t of SIGNALS[`repo:${ALIAS[w] || w}`] || [w]) add(t, `want:${w}`);
   return out;
 }
 
@@ -58,12 +105,13 @@ export const globalSkills = () => installedSkills(homedir());
 export const LOCK = 'skillscout.lock.json';
 export const readLock = dir => readJSON(join(dir, LOCK)) || { skills: {}, scanned: [] };
 
-// Deterministic part of a re-check: what the lockfile says vs. what the deps say now.
-export function diff(lock, deps, terms) {
+// Deterministic part of a re-check: what the lockfile says vs. what the repo says now.
+// want:* reasons never go stale: the user asked for them.
+export function diff(lock, reasons, terms) {
   const stale = Object.entries(lock.skills)
-    .filter(([, v]) => !v.because.some(d => deps.includes(d)))
+    .filter(([, v]) => !v.because.some(d => reasons.includes(d) || d.startsWith('want:')))
     .map(([name, v]) => ({ name, because: v.because }));
-  const fresh = Object.keys(terms).filter(t => !lock.scanned.includes(t));
+  const fresh = Object.keys(terms).filter(t => !lock.scanned.includes(t) && !terms[t].every(r => r.startsWith('want:')));
   return { stale, fresh };
 }
 
@@ -84,10 +132,14 @@ const CODE = [
   [/\b(fetch|axios|requests\.(get|post)|urllib|http\.request|curl|wget|nc)\b/, 'makes network calls'],
 ];
 
+const MEDIA = /\.(png|jpe?g|gif|webp|svg|ico|woff2?|ttf|otf|mp3|mp4|wav|mov|webm|pdf)$/i;
+
 // files: [{ path, text }] -> [{ path, why }]
 export function safety(files) {
   const flags = [];
   for (const { path, text } of files) {
+    if (MEDIA.test(path)) continue;
+    if (text.includes('\0')) { flags.push({ path, why: 'binary file (could be an executable)' }); continue; }
     const isScript = !/\.(md|txt)$/i.test(path);
     for (const [re, why] of isScript ? [...ANY, ...CODE] : ANY) if (re.test(text)) flags.push({ path, why });
   }

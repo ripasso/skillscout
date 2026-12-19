@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "skillscout": {
+      "commit": "acfe6b8705e623e12f5d47e0b3dc4e104fd3d856",
+      "computedHash": "280afd00b55ddd21d0aa544486e24b96de3eb3bfd41c1b1ae1abd9c2aee356a9",
+      "skillPath": "skills/skillscout/SKILL.md",
+      "source": "ripasso/skillscout",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
