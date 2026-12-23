@@ -149,7 +149,7 @@ const commands = {
     else {
       for (const x of s.stale) console.log(`stale  ${x.name}  (${x.because.join(', ')} no longer in the repo)`);
       for (const t of s.fresh) console.log(`new    ${t}  (not reviewed yet)`);
-      console.log(s.stale.length ? 'Run skill-scout prune to remove stale skills.' : 'Run /skillscout in your agent to review new ones.');
+      console.log(s.stale.length ? 'Run npx getskillscout prune to remove stale skills.' : 'Run /skillscout in your agent to review new ones.');
     }
     process.exit(1);
   },
@@ -162,7 +162,7 @@ const commands = {
     if (existsSync(f) && !flag('--force')) fail(`${f} exists; pass --force to overwrite`);
     writeFileSync(f, `#!/bin/sh
 git diff --name-only ORIG_HEAD HEAD | grep -qE '(^|/)(package\\.json|requirements\\.txt|pyproject\\.toml)$' || exit 0
-npx -y skill-scout check --quiet || true
+npx -y getskillscout check --quiet || true
 `);
     chmodSync(f, 0o755);
     console.log('Added post-merge hook: hints after a pull that changes dependencies. Never installs anything.');
