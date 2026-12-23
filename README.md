@@ -12,7 +12,6 @@ npx -y skill-scout init     # once: installs the /skillscout skill into your age
 
 Every installed skill adds its description to every agent session, and overlapping skills fight over the same task. skillscout keeps the set small:
 
-- **Budget**: at most 5 project skills by default (`--max N`). Enforced by the CLI, not just suggested.
 - **One per job**: one framework skill, one database skill, one testing skill, one code-quality skill, one design skill, and so on.
 - **Reason required**: every install points at something real in the repo:
   - a dependency (`next`, `pytest`)
