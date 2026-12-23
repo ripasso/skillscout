@@ -22,5 +22,6 @@
     "skills",
     "agent",
     "cli"
-  ]
+  ],
+  "license": "MIT"
 }
