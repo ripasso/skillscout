@@ -1,6 +1,6 @@
 # skillscout
 
-![skillscout scanning a repo, picking skills, refusing copies, and cleaning up](assets/demo.gif)
+![skillscout scanning a repo, picking skills, refusing copies, and cleaning up](assets/skillscout-demo.gif)
 
 Installs the few agent skills your repo actually needs and removes them when they stop fitting. That covers stack skills (Next.js, Supabase, pytest, …) and workflow skills (code quality, design, video).
 ```
