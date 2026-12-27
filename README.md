@@ -1,5 +1,7 @@
 # skillscout
 
+[![CI](https://github.com/ripasso/skillscout/actions/workflows/ci.yml/badge.svg)](https://github.com/ripasso/skillscout/actions/workflows/ci.yml)
+
 ![skillscout scanning a repo, picking skills, refusing copies, and cleaning up](assets/skillscout-demo.gif)
 
 Installs the few agent skills your repo actually needs and removes them when they stop fitting. That covers stack skills (Next.js, Supabase, pytest, …) and workflow skills (code quality, design, video).
